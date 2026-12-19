@@ -4,7 +4,7 @@ import { formatPaise, parseRupeesToPaise } from "../src/money.js";
 import { buildUpiInstructions, suffixCandidates, allocateUniqueAmount } from "../src/manual-upi.js";
 import { parseCsv } from "../src/csv.js";
 import { assertCanApprove } from "../src/payments.js";
-import { getPaymentProvider } from "../src/providers/index.js";
+import { getPaymentProvider, registerPaymentProvider } from "../src/providers/index.js";
 
 test("amounts stay in integer paise", () => {
   assert.equal(formatPaise(9937), "99.37");
@@ -75,4 +75,22 @@ test("provider registry supports manual-upi and remains extensible without busin
   assert.equal(getPaymentProvider({}).name, "manual-upi");
   assert.equal(getPaymentProvider({ PAYMENTS_PROVIDER: "manual_upi" }).name, "manual-upi");
   assert.throws(() => getPaymentProvider({ PAYMENTS_PROVIDER: "unknown-gateway" }), /Unsupported payments provider/);
+});
+
+
+test("a future gateway provider can be registered without changing payment business logic", async () => {
+  const gateway = {
+    name: "mock-gateway",
+    async createOrder(input) {
+      return { orderId: input.orderId, payInstructions: { kind: "mock" } };
+    },
+    async verify() {
+      return { status: "PENDING", providerRef: "mock-event" };
+    },
+    async handleWebhook() {}
+  };
+  registerPaymentProvider(gateway);
+  assert.equal(getPaymentProvider({ PAYMENTS_PROVIDER: "mock-gateway" }), gateway);
+  assert.deepEqual(await gateway.verify({}), { status: "PENDING", providerRef: "mock-event" });
+  assert.throws(() => registerPaymentProvider({ name: "invalid-provider" }), /must implement/);
 });
