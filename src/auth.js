@@ -12,15 +12,19 @@ function cookieValue(request, name) {
 }
 
 export async function requireUser(request, env) {
+  const sessionSecret = typeof env?.SESSION_SECRET === "string" ? env.SESSION_SECRET : "";
+  if (sessionSecret.length < 32) {
+    throw new HttpError(503, "Authentication is not configured. Missing: SESSION_SECRET");
+  }
   const authorization = request.headers.get("Authorization") || "";
   const token = authorization.startsWith("Bearer ")
     ? authorization.slice(7)
     : cookieValue(request, "__Host-ks_session");
-  if (!token || !env.SESSION_SECRET || env.SESSION_SECRET.length < 32) {
+  if (!token) {
     throw new HttpError(401, "Authentication required. Sign in with Google.");
   }
   let claims;
-  try { claims = await verifySessionToken(token, env.SESSION_SECRET); }
+  try { claims = await verifySessionToken(token, sessionSecret); }
   catch { throw new HttpError(401, "Session is invalid or expired. Sign in again."); }
   return {
     userId: String(claims.sub),

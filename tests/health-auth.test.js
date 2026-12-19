@@ -104,3 +104,12 @@ test("Google ID token signature and OIDC claims are verified", async () => {
     /nonce/i
   );
 });
+
+
+test("payment endpoints fail closed with a clear config name when the session secret is missing", async () => {
+  const request = new Request("https://kaamsetu.test/api/orders");
+  await assert.rejects(
+    requireUser(request, {}),
+    error => error.status === 503 && error.message === "Authentication is not configured. Missing: SESSION_SECRET"
+  );
+});
