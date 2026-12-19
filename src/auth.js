@@ -1,5 +1,7 @@
 import { verifySessionToken } from "./google-auth.js";
 import { isAdminEmail } from "./health.js";
+import { HttpError } from "./errors.js";
+export { HttpError };
 
 function cookieValue(request, name) {
   const raw = request.headers.get("Cookie") || "";
@@ -40,11 +42,4 @@ export function assertCsrf(request) {
   const cookie = cookieValue(request, "ks_csrf");
   const header = request.headers.get("X-KaamSetu-CSRF") || "";
   if (!cookie || !header || cookie !== header) throw new HttpError(403, "CSRF validation failed");
-}
-
-export class HttpError extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
-  }
 }

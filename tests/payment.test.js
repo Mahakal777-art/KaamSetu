@@ -81,6 +81,7 @@ test("provider registry supports manual-upi and remains extensible without busin
 test("a future gateway provider can be registered without changing payment business logic", async () => {
   const gateway = {
     name: "mock-gateway",
+    getMissingConfig() { return []; },
     async createOrder(input) {
       return { orderId: input.orderId, payInstructions: { kind: "mock" } };
     },
@@ -93,4 +94,5 @@ test("a future gateway provider can be registered without changing payment busin
   assert.equal(getPaymentProvider({ PAYMENTS_PROVIDER: "mock-gateway" }), gateway);
   assert.deepEqual(await gateway.verify({}), { status: "PENDING", providerRef: "mock-event" });
   assert.throws(() => registerPaymentProvider({ name: "invalid-provider" }), /must implement/);
+  assert.deepEqual(getPaymentProvider({ PAYMENTS_PROVIDER: "mock-gateway" }).getMissingConfig({}), []);
 });

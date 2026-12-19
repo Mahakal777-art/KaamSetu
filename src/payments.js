@@ -48,11 +48,9 @@ export async function createOrder(env, user, productId, idempotencyKey, request)
   if (!/^[A-Za-z0-9._:-]{12,128}$/.test(idempotencyKey || "")) {
     throw new HttpError(400, "A valid Idempotency-Key header is required");
   }
-  const missing = ["UPI_VPA", "UPI_PAYEE_NAME", "SESSION_SECRET"].filter(name =>
-    typeof env?.[name] !== "string" || !env[name].trim() || (name === "SESSION_SECRET" && env[name].length < 32)
-  );
-  if (missing.length) throw new HttpError(503, "Payments are not configured. Missing: " + missing.join(", "));
   const provider = getPaymentProvider(env);
+  const missing = provider.getMissingConfig(env);
+  if (missing.length) throw new HttpError(503, "Payments are not configured. Missing: " + missing.join(", "));
   const db = env.DB, now = nowSeconds();
   await expirePendingOrders(db, now);
   const existing = await db.prepare(

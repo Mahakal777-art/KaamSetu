@@ -1,5 +1,5 @@
 import { ManualUpiProvider } from "./manual-upi.js";
-import { HttpError } from "../auth.js";
+import { HttpError } from "../errors.js";
 
 const manualUpi = new ManualUpiProvider();
 const providers = new Map([
@@ -10,16 +10,19 @@ const providers = new Map([
 /**
  * PaymentProvider contract:
  * - name: stable provider identifier
+ * - getMissingConfig(env): string[] of required environment binding names
  * - createOrder(input, env): Promise<{orderId, payInstructions}>
  * - verify(input, env): Promise<{status: "PAID"|"PENDING"|"FAILED", providerRef?}>
  * - handleWebhook(rawBody, headers, env): optional Promise<void>
  *
- * Register a new provider here. Business logic uses only this registry.
+ * Register a provider here. Business logic uses only this registry.
  */
 export function registerPaymentProvider(provider) {
   if (!provider || typeof provider.name !== "string" || !/^[a-z0-9-]{2,40}$/.test(provider.name) ||
-      typeof provider.createOrder !== "function" || typeof provider.verify !== "function") {
-    throw new TypeError("PaymentProvider must implement name, createOrder and verify");
+      typeof provider.getMissingConfig !== "function" ||
+      typeof provider.createOrder !== "function" ||
+      typeof provider.verify !== "function") {
+    throw new TypeError("PaymentProvider must implement name, getMissingConfig, createOrder and verify");
   }
   if (provider.handleWebhook !== undefined && typeof provider.handleWebhook !== "function") {
     throw new TypeError("PaymentProvider.handleWebhook must be a function when provided");

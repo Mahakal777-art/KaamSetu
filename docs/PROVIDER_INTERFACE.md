@@ -1,23 +1,20 @@
 # Payment provider interface
 
-The current provider is manual-upi. Business logic resolves the active provider through getPaymentProvider(env) and uses this contract:
+The current provider is manual-upi. Business logic resolves providers through the registry in src/providers/index.js.
 
-    {
-      name: "provider-name",
-      async createOrder(input, env) {
-        return { orderId, payInstructions };
-      },
-      async verify(input, env) {
-        return { status: "PAID" | "PENDING" | "FAILED", providerRef };
-      },
-      async handleWebhook(rawBody, headers, env) {
-        // Optional. Verify the provider signature and deduplicate its event ID.
-      }
-    }
+Each provider implements:
+- name: stable provider identifier
+- getMissingConfig(env): string[] of required Worker binding names
+- createOrder(input, env): Promise<{orderId, payInstructions}>
+- verify(input, env): Promise<{status: PAID|PENDING|FAILED, providerRef?}>
+- handleWebhook(rawBody, headers, env): optional Promise<void>
 
-To add a future gateway:
-1. Add a provider module implementing the contract.
-2. Register it in src/providers/index.js.
-3. Add provider-specific config names and tests.
+getMissingConfig returns configuration names only, never values. The health endpoint uses the selected provider's requirements, so gateway-specific secrets can be declared by the provider rather than hard-coded in payment business logic.
 
-The order lifecycle, entitlement creation, invoice numbering, refunds, reconciliation, audit log and admin workflows must not import or branch on a concrete provider. The SQL orders.provider field is intentionally not constrained to a hard-coded provider name.
+To add a gateway:
+1. Implement the provider contract in a new provider module.
+2. Register it with registerPaymentProvider() in src/providers/index.js.
+3. Configure its required secrets through Worker bindings.
+4. Add provider-focused tests for signatures, idempotency and event replay.
+
+Order creation, entitlement activation, invoice numbering, refunds, reconciliation, admin approval and audit logging continue to use the generic registry. Do not add gateway-specific branches to these business workflows.

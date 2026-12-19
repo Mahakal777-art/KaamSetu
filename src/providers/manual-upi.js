@@ -3,6 +3,12 @@ import { buildUpiInstructions } from "../manual-upi.js";
 export class ManualUpiProvider {
   name = "manual-upi";
 
+  getMissingConfig(env) {
+    return ["UPI_VPA", "UPI_PAYEE_NAME"].filter(name =>
+      typeof env?.[name] !== "string" || env[name].trim().length === 0
+    );
+  }
+
   async createOrder(input, env) {
     return {
       orderId: input.orderId,
@@ -16,7 +22,6 @@ export class ManualUpiProvider {
   }
 
   async verify() {
-    // Manual UPI requires bank-side confirmation; an entered UTR is not verification.
     return { status: "PENDING" };
   }
 }

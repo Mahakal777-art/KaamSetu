@@ -1,6 +1,6 @@
-export const REQUIRED_CONFIGS = Object.freeze([
-  "UPI_VPA",
-  "UPI_PAYEE_NAME",
+import { getPaymentProvider } from "./providers/index.js";
+
+const AUTH_CONFIGS = Object.freeze([
   "SESSION_SECRET",
   "GOOGLE_CLIENT_ID",
   "GOOGLE_CLIENT_SECRET",
@@ -8,11 +8,22 @@ export const REQUIRED_CONFIGS = Object.freeze([
   "ADMIN_EMAILS"
 ]);
 
+const DEFAULT_PROVIDER_CONFIGS = Object.freeze(["UPI_VPA", "UPI_PAYEE_NAME"]);
+export const REQUIRED_CONFIGS = Object.freeze([...DEFAULT_PROVIDER_CONFIGS, ...AUTH_CONFIGS]);
+
 export function missingConfigNames(env = {}) {
-  return REQUIRED_CONFIGS.filter(name => {
+  let providerMissing;
+  try {
+    providerMissing = getPaymentProvider(env).getMissingConfig(env);
+  } catch {
+    providerMissing = ["PAYMENTS_PROVIDER"];
+  }
+  const authMissing = AUTH_CONFIGS.filter(name => {
     const value = env?.[name];
-    return typeof value !== "string" || value.trim().length === 0;
+    return typeof value !== "string" || value.trim().length === 0 ||
+      (name === "SESSION_SECRET" && value.length < 32);
   });
+  return [...new Set([...providerMissing, ...authMissing])];
 }
 
 export function isAdminEmail(email, adminEmails) {
@@ -53,18 +64,17 @@ export async function migrationsApplied(db) {
 export async function healthPayload(env) {
   const missing = missingConfigNames(env);
   const applied = await migrationsApplied(env?.DB);
-  return {
-    ok: missing.length === 0 && applied,
-    missing,
-    migrations_applied: applied,
-    provider: "manual-upi"
-  };
+  let provider = "manual-upi";
+  try { provider = getPaymentProvider(env).name; }
+  catch { provider = String(env?.PAYMENTS_PROVIDER || "unsupported"); }
+  return { ok: missing.length === 0 && applied, missing, migrations_applied: applied, provider };
 }
 
 export function missingPaymentConfigNames(env = {}) {
-  return ["UPI_VPA", "UPI_PAYEE_NAME", "SESSION_SECRET"].filter(name => {
-    const value = env?.[name];
-    return typeof value !== "string" || value.trim().length === 0 ||
-      (name === "SESSION_SECRET" && value.length < 32);
-  });
+  const providerMissing = getPaymentProvider(env).getMissingConfig(env);
+  const sessionSecret = env?.SESSION_SECRET;
+  return [
+    ...providerMissing,
+    ...(typeof sessionSecret !== "string" || sessionSecret.length < 32 ? ["SESSION_SECRET"] : [])
+  ];
 }
