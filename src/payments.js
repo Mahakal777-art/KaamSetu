@@ -1,4 +1,4 @@
-import { formatPaise } from "./money.js";
+import { formatPaise, parseRupeesToPaise } from "./money.js";
 import { suffixCandidates } from "./manual-upi.js";
 import { getPaymentProvider } from "./providers/index.js";
 import { HttpError } from "./auth.js";
@@ -23,7 +23,6 @@ export async function createOrder(env, userId, productId, idempotencyKey, reques
   const existing = await db.prepare("SELECT * FROM orders WHERE user_id=? AND idempotency_key=?").bind(userId, idempotencyKey).first();
   if (existing) return await orderPayload(env, existing);
   await consumeRateLimit(db, "order:" + await digest(userId + ":" + clientIp(request)), 10, 3600, now);
-
   const product = await db.prepare("SELECT * FROM products WHERE id=? AND active=1").bind(productId).first();
   if (!product) throw new HttpError(404, "Product not found or unavailable");
   if (!Number.isSafeInteger(product.price_paise) || product.price_paise <= 0 || product.price_paise % 100 !== 0) {
@@ -153,7 +152,10 @@ export async function approveOrder(env, orderId, adminEmail, ip, overrideExpired
   const order = await db.prepare("SELECT * FROM orders WHERE id=?").bind(orderId).first();
   if (!order) throw new HttpError(404, "Order not found");
   const approval = assertCanApprove(order.status, overrideExpired);
-  if (approval.idempotent) return { status: "APPROVED", idempotent: true };
+  if (approval.idempotent) {
+    await createInvoice(env, order);
+    return { status: "APPROVED", idempotent: true };
+  }
   const payment = await db.prepare("SELECT utr FROM payments WHERE order_id=?").bind(orderId).first();
   if (!payment) throw new HttpError(409, "No UTR exists for this order");
   await db.batch([
@@ -182,9 +184,10 @@ async function createInvoice(env, order) {
   const counter = await env.DB.prepare(
     "INSERT INTO invoice_counters(year,last_number) VALUES(?,1) ON CONFLICT(year) DO UPDATE SET last_number=last_number+1 RETURNING last_number"
   ).bind(year).first();
+  if (!counter?.last_number) throw new HttpError(500, "Invoice number allocation failed");
   const number = "KS-" + year + "-" + String(counter.last_number).padStart(5, "0");
   await env.DB.prepare("INSERT OR IGNORE INTO invoices(id,order_id,number,customer_name,amount_paise,gst_paise,created_at) VALUES(?,?,?,?,?,0,?)")
-    .bind(uid(), order.id, number, "KaamSetu Customer", order.amount_paise, nowSeconds()).run();
+    .bind(uid(), order.id, number, "Customer name pending", order.amount_paise, nowSeconds()).run();
   return number;
 }
 
@@ -230,7 +233,7 @@ export async function reconcileCsv(env, csvRows) {
   for (const row of csvRows) {
     const utr = row.utr || "";
     let amount;
-    try { amount = row.amount_paise ? Number(row.amount_paise) : (await import("./money.js")).parseRupeesToPaise(row.amount || ""); }
+    try { amount = row.amount_paise ? Number(row.amount_paise) : parseRupeesToPaise(row.amount || ""); }
     catch { results.push({ utr, result: "UNMATCHED", reason: "Invalid amount in bank CSV" }); continue; }
     const payment = await env.DB.prepare(
       "SELECT pm.order_id,pm.utr,o.amount_paise,o.created_at,o.status FROM payments pm JOIN orders o ON o.id=pm.order_id WHERE pm.utr=?"
@@ -248,15 +251,17 @@ export async function reconcileCsv(env, csvRows) {
 
 export async function dailySummary(env) {
   const now = nowSeconds();
+  const istStart = Math.floor((now + 19800) / 86400) * 86400 - 19800;
   await env.DB.prepare("UPDATE orders SET status='EXPIRED',updated_at=? WHERE status IN ('CREATED','SUBMITTED') AND expires_at<=?").bind(now, now).run();
   const pending = await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE status IN ('CREATED','SUBMITTED')").first();
-  const approved = await env.DB.prepare("SELECT COUNT(*) AS n,COALESCE(SUM(amount_paise),0) AS revenue FROM orders WHERE status='APPROVED' AND updated_at>=?").bind(now - 86400).first();
+  const approved = await env.DB.prepare("SELECT COUNT(*) AS n,COALESCE(SUM(amount_paise),0) AS revenue FROM orders WHERE status='APPROVED' AND updated_at>=?").bind(istStart).first();
+  const reconciliation = await env.DB.prepare("SELECT unmatched FROM reconciliation_runs ORDER BY created_at DESC LIMIT 1").first();
   const message = [
     "KaamSetu daily UPI summary (21:00 IST)",
     "Pending (created + submitted): " + (pending?.n || 0),
-    "Approved in last 24h: " + (approved?.n || 0),
-    "Revenue approved in last 24h: ₹" + formatPaise(approved?.revenue || 0),
-    "Unmatched bank rows: review the latest manual CSV reconciliation"
+    "Approved today: " + (approved?.n || 0),
+    "Revenue today: ₹" + formatPaise(approved?.revenue || 0),
+    "Last CSV unmatched rows: " + (reconciliation?.unmatched ?? "not reconciled")
   ].join("\n");
   await notifyAdmin(env, message);
 }

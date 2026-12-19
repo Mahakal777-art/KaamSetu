@@ -47,8 +47,13 @@ async function route(request, env) {
       const body = await bodyJson(request, 1024 * 1024);
       const rows = parseCsv(String(body.csv || ""));
       const result = await reconcileCsv(env, rows);
-      await env.DB.prepare("INSERT INTO audit_log(id,event_key,actor,action,entity,entity_id,after_json,ip,created_at) VALUES(?,?,?,?,?,?,?,?,?)")
-        .bind(crypto.randomUUID(), "reconcile:" + crypto.randomUUID(), admin.email, "BANK_CSV_RECONCILE", "bank_statement", "manual-upload", JSON.stringify({ total: result.total, matched: result.matched, unmatched: result.unmatched }), ip, Math.floor(Date.now()/1000)).run();
+      const now = Math.floor(Date.now()/1000);
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO reconciliation_runs(id,total,matched,unmatched,created_at) VALUES(?,?,?,?,?)")
+          .bind(crypto.randomUUID(), result.total, result.matched, result.unmatched, now),
+        env.DB.prepare("INSERT INTO audit_log(id,event_key,actor,action,entity,entity_id,after_json,ip,created_at) VALUES(?,?,?,?,?,?,?,?,?)")
+          .bind(crypto.randomUUID(), "reconcile:" + crypto.randomUUID(), admin.email, "BANK_CSV_RECONCILE", "bank_statement", "manual-upload", JSON.stringify({ total: result.total, matched: result.matched, unmatched: result.unmatched }), ip, now)
+      ]);
       return reply(result);
     }
     throw new HttpError(404, "Admin API route not found");
@@ -60,7 +65,7 @@ async function route(request, env) {
 export default {
   async fetch(request, env) {
     try { return await route(request, env); }
-    catch (error) { console.error("KaamSetu request failed:", error?.message || "unknown error"); return errorReply(error); }
+    catch (error) { console.error("KaamSetu request failed:", error?.message || "Internal error"); return errorReply(error); }
   },
   async scheduled(_event, env, ctx) { ctx.waitUntil(dailySummary(env)); }
 };
