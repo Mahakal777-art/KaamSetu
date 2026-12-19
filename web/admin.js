@@ -17,6 +17,7 @@
     return data;
   }
   function cell(row, text) { const td=document.createElement("td"); td.textContent=text ?? ""; row.append(td); }
+  function money(paise) { return "₹"+Math.floor(paise/100)+"."+String(paise%100).padStart(2,"0"); }
   async function loadOrders() {
     const root=byId("orders"); root.textContent="Loading…";
     try {
@@ -26,7 +27,7 @@
       const thead=document.createElement("thead");thead.append(head);table.append(thead);
       const tbody=document.createElement("tbody");
       for(const order of data.orders){
-        const tr=document.createElement("tr");cell(tr,order.id+"\n"+order.user_id);cell(tr,order.product_name);cell(tr,"₹"+(order.amount_paise/100).toFixed(2));cell(tr,order.utr||"—");cell(tr,order.status);
+        const tr=document.createElement("tr");cell(tr,order.id+"\n"+order.user_id);cell(tr,order.product_name);cell(tr,money(order.amount_paise));cell(tr,order.utr||"—");cell(tr,order.status);
         const td=document.createElement("td");
         if(order.status==="SUBMITTED"||order.status==="EXPIRED"){
           const approve=document.createElement("button");approve.className="button button-primary button-small";approve.textContent="Approve";

@@ -19,7 +19,7 @@
   function showMessage(text,kind="info") {
     const node=byId("message");node.textContent=text;node.className="notice notice-"+kind;node.classList.remove("hidden");
   }
-  function money(paise) { return "₹"+(paise/100).toFixed(2); }
+  function money(paise) { return "₹"+Math.floor(paise/100)+"."+String(paise%100).padStart(2,"0"); }
   async function loadProducts() {
     const response=await fetch("/api/products",{cache:"no-store"});const data=await response.json();const root=byId("products");root.replaceChildren();
     for(const product of data.products||[]){

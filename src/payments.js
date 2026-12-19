@@ -180,7 +180,7 @@ export async function approveOrder(env, orderId, adminEmail, ip, overrideExpired
 async function createInvoice(env, order) {
   const existing = await env.DB.prepare("SELECT number FROM invoices WHERE order_id=?").bind(order.id).first();
   if (existing) return existing.number;
-  const year = new Date().getUTCFullYear();
+  const year = new Date(Date.now() + 19800 * 1000).getUTCFullYear();
   const counter = await env.DB.prepare(
     "INSERT INTO invoice_counters(year,last_number) VALUES(?,1) ON CONFLICT(year) DO UPDATE SET last_number=last_number+1 RETURNING last_number"
   ).bind(year).first();
