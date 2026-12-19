@@ -1,0 +1,19 @@
+name = "kaamsetu"
+main = "src/index.js"
+compatibility_date = "2026-12-19"
+workers_dev = true
+
+[assets]
+directory = "./web"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/admin/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kaamsetu"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+[triggers]
+# 21:00 Asia/Kolkata == 15:30 UTC
+crons = ["30 15 * * *"]

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>KaamSetu — Payment Admin</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/admin.js"></script>
+</head>
+<body>
+  <header class="site-header"><a class="brand" href="/">KaamSetu</a><span class="secure-label">Admin • Cloudflare Access protected</span></header>
+  <main class="shell">
+    <section class="hero"><p class="eyebrow">MANUAL BANK VERIFICATION</p><h1>Payment review</h1><p>Verify every credit in the bank/UPI app before approving. A submitted UTR is not proof of payment.</p></section>
+    <div class="notice notice-warning">This admin page must be protected by a Cloudflare Access application and an email allowlist. Never publish it without Access protection.</div>
+    <section class="panel">
+      <div class="section-heading"><h2>Orders</h2><select id="status-filter"><option>SUBMITTED</option><option>CREATED</option><option>EXPIRED</option><option>APPROVED</option><option>REJECTED</option><option>REFUNDED</option></select></div>
+      <div id="orders" class="table-wrap">Loading…</div>
+    </section>
+    <section class="panel">
+      <h2>Bank statement reconciliation</h2>
+      <p class="muted small">CSV headers required: <code>utr,amount,date</code>. Amount must be in rupees (e.g. 99.37). Results are advisory; matched rows still require manual approval.</p>
+      <input id="bank-csv" type="file" accept=".csv,text/csv">
+      <button id="reconcile" class="button button-secondary" type="button">Check CSV matches</button>
+      <pre id="reconcile-output" class="output"></pre>
+    </section>
+    <footer><a href="/terms.html">Terms</a><a href="/privacy.html">Privacy</a><a href="/refunds.html">Refund policy</a></footer>
+  </main>
+</body>
+</html>

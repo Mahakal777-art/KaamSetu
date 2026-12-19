@@ -1,0 +1,24 @@
+name: KaamSetu Payments CI
+
+on:
+  push:
+    branches: ["main", "feature/payments-module"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify JavaScript tests
+        run: |
+          node --version
+          npm test
+      - name: Verify SQLite migration and concurrency constraints
+        run: |
+          python3 --version
+          python3 -m unittest discover -s tests -p 'test_*.py' -v
