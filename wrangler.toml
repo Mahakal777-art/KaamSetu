@@ -6,14 +6,54 @@ workers_dev = true
 [assets]
 directory = "./web"
 binding = "ASSETS"
-run_worker_first = ["/api/*", "/admin/api/*"]
+run_worker_first = ["/api/*", "/api/admin/*", "/auth/*"]
 
 [[d1_databases]]
 binding = "DB"
-database_name = "kaamsetu"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_name = "kaamsetu-db-prod"
+database_id = "72826491-b66a-4c26-a9fb-0bf7719e42de"
 migrations_dir = "migrations"
+
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.1
 
 [triggers]
 # 21:00 Asia/Kolkata == 15:30 UTC
+crons = ["30 15 * * *"]
+
+[env.staging]
+name = "kaamsetu-staging"
+workers_dev = true
+
+[env.staging.assets]
+directory = "./web"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/api/admin/*", "/auth/*"]
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "kaamsetu-db-staging"
+database_id = "e265afe1-61f2-4d42-b55a-63676cc92c53"
+migrations_dir = "migrations"
+
+[env.staging.observability]
+enabled = true
+
+[env.staging.observability.logs]
+enabled = true
+head_sampling_rate = 1
+
+[env.staging.observability.traces]
+enabled = true
+head_sampling_rate = 0.1
+
+[env.staging.triggers]
 crons = ["30 15 * * *"]
