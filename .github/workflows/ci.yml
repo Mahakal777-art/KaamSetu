@@ -1,8 +1,8 @@
-name: KaamSetu Payments CI
+name: KaamSetu CI
 
 on:
   push:
-    branches: ["main", "feature/payments-module"]
+    branches: ["main", "**"]
   pull_request:
     branches: ["main"]
 
@@ -12,13 +12,60 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Verify JavaScript tests
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned test dependencies
+        run: npm install --no-audit --no-fund
+      - name: Unit tests
+        run: npm run test:unit
+      - name: Worker runtime and Miniflare D1 integration tests
+        run: npm run test:worker
+      - name: SQLite schema and concurrency tests
+        run: npm run test:python
+
+      - name: Verify deployed staging and production health
         run: |
-          node --version
-          npm test
-      - name: Verify SQLite migration and concurrency constraints
-        run: |
-          python3 --version
-          python3 -m unittest discover -s tests -p 'test_*.py' -v
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+
+          const targets = [
+            "https://kaamsetu-staging.patilhemantt.workers.dev",
+            "https://kaamsetu.patilhemantt.workers.dev"
+          ];
+
+          for (const base of targets) {
+            const url = base + "/api/health";
+            const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
+            assert.equal(response.status, 200, url + " must return HTTP 200");
+            const health = await response.json();
+            assert.equal(health.provider, "manual-upi");
+            assert.equal(health.migrations_applied, true);
+            assert.ok(Array.isArray(health.missing));
+            assert.equal(typeof health.ok, "boolean");
+            assert.equal(health.ok, health.missing.length === 0);
+
+            const homeResponse = await fetch(base + "/", { signal: AbortSignal.timeout(20000) });
+            assert.equal(homeResponse.status, 200, base + "/ must serve the static app");
+            const homeHtml = await homeResponse.text();
+            assert.ok(homeHtml.includes("KaamSetu"), base + "/ must serve KaamSetu HTML");
+
+            console.log(JSON.stringify({
+              base,
+              health_status: response.status,
+              home_status: homeResponse.status,
+              ok: health.ok,
+              missing: health.missing,
+              migrations_applied: health.migrations_applied,
+              provider: health.provider
+            }));
+          }
+          NODE

@@ -1,68 +1,68 @@
-# KaamSetu manual UPI operations
+# KaamSetu payment operations
 
-## Current collection method
+## Scope
 
-Only manual UPI to the configured VPA is implemented. This module does not connect to Razorpay or any other payment gateway.
+This release uses manual UPI only. It collects KaamSetu's own paid-service and Kendra subscription charges. Government application fees must be paid only through the relevant official government portal.
 
-- Payee VPA is configured with \`UPI_VPA\`.
-- The displayed payee name must exactly match the name shown by the UPI app for that VPA.
-- Each order amount is the product's whole-rupee base price plus a unique 01–99 paise suffix.
-- A suffix is not reused while an order with that exact amount is in CREATED or SUBMITTED state.
-- The suffix pool is limited to 99 pending orders per base price. New orders fail closed when all 99 slots are occupied.
-- User-entered UTR only moves an order to SUBMITTED. It never activates an entitlement.
-- Admin must find the matching credit in the bank/UPI app or bank statement and explicitly approve it.
-- Screenshots and typed UTRs are not proof of payment by themselves.
+UPI payee identity is read from Worker environment bindings. Never put the payee VPA or payee name in source code, logs, README, issues, screenshots or commits.
 
-## Daily approval runbook
+The checkout must not ask for, log or store UPI PINs, OTPs, card data, full bank credentials or payment screenshots.
 
-1. Open \`/admin.html\` through the Cloudflare Access-protected hostname.
-2. Select SUBMITTED orders.
+## Manual approval runbook
+
+1. Open /admin after signing in with Google using an email in ADMIN_EMAILS.
+2. Choose SUBMITTED orders.
 3. Open the bank/UPI app or statement independently.
-4. Match the exact amount, UTR/reference and credit date. Confirm the credit is received, not merely pending.
-5. Click Approve only after the credit is visible in the account. The approval is audited and the entitlement is created idempotently.
-6. If no matching credit exists, reject with a clear reason. Do not approve from a screenshot.
-7. Check EXPIRED orders separately. An expired order needs the explicit override option and a matching bank credit before approval.
-8. Reconcile a bank CSV using the required headers \`utr,amount,date\`. CSV matching is advisory and does not activate a service.
-9. Review the daily Telegram summary (21:00 IST) when Telegram is configured.
+4. Match exact amount, UTR/reference and credited date; confirm the transaction is a completed credit, not pending.
+5. Approve only after the actual credit is visible. Approval is idempotent and activates one entitlement.
+6. Reject with a reason when the bank credit cannot be found. Rejection releases the reserved amount.
+7. Expired orders can be manually approved only when the 48-hour amount reservation remains active and the actual credit is independently verified.
+8. Refunds are recorded only after the manual refund has already been sent. The API does not transfer money.
+9. CSV reconciliation is advisory; a matched CSV row never approves an order.
 
-## Customer-facing disclaimer
+## Amount reservations
 
-The payment page must state: "This payment is only for KaamSetu's own paid services/subscriptions. We do not collect government application fees. Pay government fees only on the relevant official government portal."
+- Standard product prices use whole-rupee integer paise plus a unique suffix from 01 to 99 paise.
+- A fixed-price product uses its exact configured amount.
+- amount_reservations.amount_paise is globally unique.
+- Pending orders reserve their amount through the payment expiry plus 48 hours.
+- EXPIRED orders retain their amount through that 48-hour reconciliation window.
+- Approval, rejection and recorded refund release an amount reservation.
+- Reservation cleanup runs during order creation, admin listing and the scheduled daily summary.
+- A product with all 99 suffixes reserved fails closed; no duplicate amount is generated.
 
-## Manual refund runbook
+## Internal ₹1 smoke test
 
-1. Verify the original payment and the amount.
-2. Send the refund manually to the customer's original UPI source using the bank/UPI app.
-3. Only after the refund is actually sent, record the refund in admin and tick the confirmation.
-4. The module records the refund, revokes the entitlement and writes an audit entry. It does not transfer money.
+The internal-live-test-rupee product is:
+- Hidden from the public product catalogue.
+- Exposed only through GET /api/admin/products.
+- Available to order creation only when the signed-in email belongs to ADMIN_EMAILS.
+- A fixed ₹1.00 amount (no unique suffix); only one such live/reserved order can exist at a time.
 
-## Environment and setup
+Use it only for an owner-controlled live payment and refund check. Verify the actual bank credit before approving it. Do not use it as a public pricing product.
 
-Required:
-- \`UPI_VPA=9284769061@ptaxis\`
-- \`UPI_PAYEE_NAME\`: exact beneficiary display name returned by the UPI app.
-- \`SESSION_SECRET\`: at least 32 random characters. The host application's authenticated session issuer must sign HS256 JWTs with \`sub\` and \`exp\` using this same secret.
-- D1 binding \`DB\`, migration 0001.
-- Cloudflare Access application for \`/admin.html\` and \`/admin/api/*\`, with the exact team domain, application audience and a non-empty admin email allowlist.
+## Google Sign-In
 
-Optional:
-- Telegram bot token and chat ID. Absence or Telegram outage does not fail payment actions.
-- Public base URL for the admin deep link in Telegram messages.
+- Start: GET /auth/google
+- Callback: GET /auth/google/callback
+- Logout: GET or POST /auth/logout
+- The Google OAuth client must be configured with the exact staging and production callback URIs in OWNER_CHECKLIST.md.
+- User email is accepted only when Google's ID token signature, issuer, audience, nonce, expiry and email_verified are verified.
+- Administrator access is checked against ADMIN_EMAILS on each request. A saved role claim does not override the allowlist.
 
-## Gateway / merchant UPI migration checklist (future only; not implemented)
+## Admin access fallback
 
-Consider a merchant collection integration if any of these become true:
+The application protects admin APIs using the Google session and ADMIN_EMAILS. Cloudflare Access can be added in front of /admin and /api/admin/* once Access is enabled for the account. Until then, the Worker-side allowlist is mandatory and must be configured before production use.
+
+## Environment configuration
+
+All environment names and the owner setup process are in OWNER_CHECKLIST.md. Never commit their values. Optional Telegram settings are not required for order creation; notification failures do not fail the payment order.
+
+## Gateway extension trigger (future only)
+
+Consider a merchant gateway only if any of these occurs:
 - More than 30 paid orders/month.
 - Manual verification takes more than 15 minutes/day.
-- The personal/low-trust payee account is flagged or the bank/payment provider requires a merchant setup.
+- The bank/provider flags or restricts the current payment account.
 
-Before changing the provider:
-1. Complete merchant onboarding/KYC with the chosen regulated provider.
-2. Confirm the approved merchant VPA and settlement account.
-3. Obtain provider credentials through the provider's secure dashboard and store them as secrets.
-4. Register and verify webhook URL/signing secret where supported.
-5. Pass a test-mode order, callback/signature and duplicate-event replay tests end to end.
-6. Add the provider behind the PaymentProvider registry in a separate reviewed change.
-7. Reconcile outstanding manual UPI orders; do not silently migrate pending orders.
-
-No Razorpay provider or Razorpay keys are part of this build. SBI Merchant UPI/dynamic QR remains a design-only possibility.
+A future provider should implement the provider interface and register in the provider registry. Keep current manual orders intact during any provider transition.

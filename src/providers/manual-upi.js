@@ -1,7 +1,13 @@
 import { buildUpiInstructions } from "../manual-upi.js";
 
 export class ManualUpiProvider {
-  name = "manual_upi";
+  name = "manual-upi";
+
+  getMissingConfig(env) {
+    return ["UPI_VPA", "UPI_PAYEE_NAME"].filter(name =>
+      typeof env?.[name] !== "string" || env[name].trim().length === 0
+    );
+  }
 
   async createOrder(input, env) {
     return {
@@ -16,7 +22,6 @@ export class ManualUpiProvider {
   }
 
   async verify() {
-    // Manual UPI cannot be verified by this app without a bank-side confirmation.
     return { status: "PENDING" };
   }
 }

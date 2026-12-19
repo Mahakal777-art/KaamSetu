@@ -1,12 +1,20 @@
 {
-  "name": "kaamsetu-payments",
-  "version": "0.1.0",
+  "name": "kaamsetu",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
-    "test": "node --test tests/*.test.js",
-    "test:python": "python -m unittest discover -s tests -p 'test_*.py'",
-    "test:all": "npm test && npm run test:python"
+    "test": "npm run test:unit && npm run test:worker && npm run test:python",
+    "test:unit": "node --test tests/*.test.js",
+    "test:worker": "vitest run --config vitest.config.js",
+    "test:python": "python -m unittest discover -s tests -p 'test_*.py' -v"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.13.0",
+    "vitest": "5.1.2",
+    "wrangler": "4.176.0"
   }
 }
