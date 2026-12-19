@@ -7,6 +7,7 @@ import {
   reservationUntil,
   isReservationActive
 } from "../src/health.js";
+import { requireUser } from "../src/auth.js";
 import {
   createSessionToken,
   verifySessionToken,
