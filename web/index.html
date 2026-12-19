@@ -10,12 +10,18 @@
   <script defer src="/app.js"></script>
 </head>
 <body>
-  <header class="site-header"><a class="brand" href="/">KaamSetu</a><span class="secure-label">Manual UPI checkout</span></header>
+  <header class="site-header">
+    <a class="brand" href="/">KaamSetu</a>
+    <nav class="header-actions">
+      <a class="button button-secondary" href="/auth/google">Sign in with Google</a>
+      <a class="secure-label" href="/admin">Admin</a>
+    </nav>
+  </header>
   <main class="shell">
     <section class="hero">
       <p class="eyebrow">KAAMSETU SERVICES</p>
       <h1>Simple, transparent payments.</h1>
-      <p>Choose a KaamSetu service. Your order gets an exact amount and a UPI QR for the configured payee.</p>
+      <p>Sign in, choose a KaamSetu service and pay using the exact order-specific UPI amount.</p>
     </section>
     <div class="notice notice-warning"><strong>Important:</strong> This page collects only KaamSetu's own premium-service and Kendra-subscription fees. We do not collect government application fees. Pay government fees only on the relevant official government portal.</div>
     <section>

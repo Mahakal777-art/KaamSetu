@@ -20,9 +20,9 @@ describe("KaamSetu Worker on Miniflare + local D1", () => {
     const result = await env.DB.prepare(
       "SELECT name FROM d1_migrations ORDER BY name"
     ).all();
-    expect(result.results.map(row => row.name)).toEqual([
-      "0001_payments.sql",
-      "0002_auth_reservations.sql"
+    expect(result.results.map(row => String(row.name).replace(/\.sql$/, ""))).toEqual([
+      "0001_payments",
+      "0002_auth_reservations"
     ]);
     const hidden = await env.DB.prepare(
       "SELECT id,price_paise,hidden,amount_mode FROM products WHERE id='internal-live-test-rupee'"

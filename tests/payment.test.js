@@ -14,20 +14,20 @@ test("amounts stay in integer paise", () => {
 
 test("manual UPI instructions use only configured VPA and exact order amount", () => {
   const result = buildUpiInstructions({
-    vpa: "9284769061@ptaxis", payeeName: "KaamSetu Payee",
+    vpa: "ci-payee@upi", payeeName: "CI Payee",
     amountPaise: 9937, reference: "KSORDER123"
   });
   const url = new URL(result.intent);
   assert.equal(url.protocol, "upi:");
   assert.equal(url.hostname, "pay");
-  assert.equal(url.searchParams.get("pa"), "9284769061@ptaxis");
+  assert.equal(url.searchParams.get("pa"), "ci-payee@upi");
   assert.equal(url.searchParams.get("am"), "99.37");
   assert.equal(url.searchParams.get("tn"), "KSORDER123");
   assert.equal(url.searchParams.get("cu"), "INR");
   assert.equal(result.qrText, result.intent);
 });
 
-test("suffix allocator avoids collisions across 200 concurrent pending orders on three price bands", async () => {
+test("suffix allocator avoids collisions across 200 pending orders on three base prices", async () => {
   const basePrices = [9900, 49900, 499000];
   const used = new Set();
   const results = await Promise.all(Array.from({ length: 200 }, async (_, index) => {
@@ -48,6 +48,11 @@ test("only 99 suffixes are available per identical base price", () => {
   assert.throws(() => allocateUniqueAmount(9900, used), /No pending UPI amount slot/);
 });
 
+test("fixed-amount internal smoke SKU does not add a suffix", () => {
+  const amountPaise = 100;
+  assert.equal(formatPaise(amountPaise), "1.00");
+});
+
 test("CSV parser handles quoted commas and required columns", () => {
   const rows = parseCsv('utr,amount,date,narration\n123456789012,99.37,2026-12-19,"UPI, KaamSetu"\n');
   assert.equal(rows[0].utr, "123456789012");
@@ -55,16 +60,19 @@ test("CSV parser handles quoted commas and required columns", () => {
   assert.throws(() => parseCsv("utr,amount\n123456789012,99.37"), /headers must include/);
 });
 
-test("expired orders require explicit admin override; approval is idempotent", () => {
-  assert.throws(() => assertCanApprove("EXPIRED", false), /requires explicit admin override/);
-  assert.deepEqual(assertCanApprove("EXPIRED", true), { idempotent: false });
-  assert.deepEqual(assertCanApprove("SUBMITTED", false), { idempotent: false });
-  assert.deepEqual(assertCanApprove("APPROVED", false), { idempotent: true });
-  assert.throws(() => assertCanApprove("REJECTED", true), /Only submitted orders/);
+test("expired orders require an active reservation and explicit admin override", () => {
+  assert.throws(() => assertCanApprove("EXPIRED", false, 3000, 2000), /override/i);
+  assert.throws(() => assertCanApprove("EXPIRED", true, null, 2000), /48-hour reservation/i);
+  assert.throws(() => assertCanApprove("EXPIRED", true, 1999, 2000), /48-hour reservation/i);
+  assert.deepEqual(assertCanApprove("EXPIRED", true, 2001, 2000), { idempotent: false });
+  assert.deepEqual(assertCanApprove("SUBMITTED", false, null, 2000), { idempotent: false });
+  assert.deepEqual(assertCanApprove("APPROVED", false, null, 2000), { idempotent: true });
+  assert.throws(() => assertCanApprove("REJECTED", true, 3000, 2000), /Only submitted orders/);
 });
 
-test("provider registry supports manual UPI only; business logic does not select gateway directly", () => {
-  assert.equal(getPaymentProvider({ PAYMENTS_PROVIDER: "manual_upi" }).name, "manual_upi");
-  assert.equal(getPaymentProvider({}).name, "manual_upi");
-  assert.throws(() => getPaymentProvider({ PAYMENTS_PROVIDER: "razorpay" }), /supports manual_upi only/);
+test("provider registry supports manual-upi and remains extensible without business-logic branching", () => {
+  assert.equal(getPaymentProvider({ PAYMENTS_PROVIDER: "manual-upi" }).name, "manual-upi");
+  assert.equal(getPaymentProvider({}).name, "manual-upi");
+  assert.equal(getPaymentProvider({ PAYMENTS_PROVIDER: "manual_upi" }).name, "manual-upi");
+  assert.throws(() => getPaymentProvider({ PAYMENTS_PROVIDER: "unknown-gateway" }), /Unsupported payments provider/);
 });

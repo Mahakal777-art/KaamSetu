@@ -1,52 +1,71 @@
 # KaamSetu
 
-KaamSetu citizen-service companion. This repository currently contains the manual UPI payments module.
+KaamSetu is a citizen-service companion with a service-centre workflow. The payments module collects only KaamSetu's own paid-service and Kendra subscription fees.
 
-## Current payment scope
+## Payment collection
 
-- Collects only KaamSetu's own paid-service and Kendra subscription charges.
-- Uses only the owner's configured UPI VPA: \`9284769061@ptaxis\`.
-- Produces an order-specific UPI Intent and QR locally in the browser. The payee remains the configured VPA; amount and reference vary by order.
-- Customer submits a 12-digit UTR. The order becomes \`SUBMITTED\`; it is not automatically paid or activated.
-- Admin checks the actual bank/UPI credit and manually approves or rejects.
-- Razorpay is not implemented or enabled.
-- Government application fees must be paid on the relevant official government portal, never to KaamSetu.
+- Manual UPI only; no Razorpay or other payment gateway is enabled.
+- UPI payee details are read only from Worker environment bindings.
+- Each standard order receives an exact order amount with a unique paise suffix and a 24-hour payment window.
+- An expired order's amount reservation remains active for 48 hours after the order's expiry for bank-statement reconciliation.
+- The hidden internal test product is a fixed ₹1.00 amount. It appears only in the admin product API and is available only to an allowlisted administrator.
+- The customer submits a 12-digit UTR. This changes the order to SUBMITTED; it does not activate service.
+- An admin must verify the actual credit in the bank/UPI app or statement and explicitly approve.
+- Screenshots and user-entered UTRs are never automatic proof of payment.
+- KaamSetu never collects government application fees. Government fees must be paid on the relevant official government portal.
+- The application never requests or stores UPI PINs, OTPs, card data, or full bank credentials.
 
-## Stack
+## Authentication
 
-Cloudflare Worker + D1, static HTML/CSS/Vanilla JS, and Node/Python standard-library tests. The QR encoder is vendored locally under \`web/vendor\` with its MIT license; no QR API/CDN is called at runtime.
+Google Sign-In uses OAuth authorization-code flow with PKCE, state and nonce. The callback verifies Google's ID-token signature and OIDC claims, then issues a 12-hour HS256 session cookie. The cookie is HttpOnly, Secure on HTTPS, SameSite=Lax and Path=/.
 
-## Local checks
+Administrator access is determined on every request using the case-insensitive ADMIN_EMAILS allowlist. The admin role inside a session is informational only; changing the allowlist immediately changes access.
 
-\`\`\`sh
-npm test
-python -m unittest discover -s tests -p 'test_*.py'
-\`\`\`
+## Public health endpoint
 
-## Cloudflare setup
+GET /api/health is unauthenticated and returns only:
+- ok
+- missing (configuration names only; never values)
+- migrations_applied
+- provider (manual-upi)
 
-1. Create a D1 database named \`kaamsetu\`.
-2. Replace \`REPLACE_WITH_D1_DATABASE_ID\` in \`wrangler.toml\`.
-3. Install Wrangler in your local development environment or invoke it with \`npx wrangler\`.
-4. Apply the migration: \`npx wrangler d1 migrations apply kaamsetu --remote\`.
-5. Configure Worker variables/secrets described in \`.env.example\` and \`docs/OPERATIONS.md\`.
-6. Configure Cloudflare Access to protect \`/admin.html\` and \`/admin/api/*\`. The Worker independently validates the Access JWT and checks \`ADMIN_ALLOWED_EMAILS\`.
-7. Deploy with \`npx wrangler deploy\`.
+Health returns ok=true only when all required configuration names are present and the required D1 migrations are applied.
 
-## Existing KaamSetu authentication integration
+## Local development and tests
 
-This payment module expects the host application to issue a signed HS256 session JWT in the \`__Host-ks_session\` cookie (or a Bearer token). Required claims: \`sub\` (stable user ID) and \`exp\` (Unix seconds). The issuer must use the same \`SESSION_SECRET\` configured on this Worker. The repository does not yet contain a sign-in/session issuer; do not expose order creation publicly until it is integrated.
+Production code uses Cloudflare Worker APIs and the JavaScript standard library. Test-only dependencies run unit tests and the Worker in the local Miniflare/workerd runtime with D1 migrations applied from this repository.
 
-Mutating browser requests also require a double-submit CSRF value in the \`ks_csrf\` cookie and \`X-KaamSetu-CSRF\` header.
+Commands:
+- npm install --no-audit --no-fund
+- npm test
 
-## Important manual controls
+npm test runs:
+1. Node unit tests (amount handling, provider selection, auth, OIDC validation and reservation rules).
+2. Cloudflare Workers Vitest integration tests against local Miniflare and D1.
+3. Python standard-library SQLite migration, uniqueness and concurrency tests.
 
-- Per base product price there are 99 live paise suffixes (01–99). More than 99 simultaneously pending orders at the same base price are rejected rather than assigned a duplicate amount.
-- Pending orders expire after 24 hours.
-- UTR is globally unique and can belong to only one order.
-- Screenshots or user-entered UTR never activate service.
-- Admin approval is idempotent and creates one entitlement/invoice record.
-- Refund endpoint only records an already-sent manual refund; it does not transfer money.
-- CSV reconciliation is advisory; matched rows remain pending admin approval.
-- All amounts are integer paise.
-- Do not store OTPs, UPI PINs, card data or full bank credentials.
+## Deployments and D1 environments
+
+- Production Worker: kaamsetu
+- Staging Worker: kaamsetu-staging
+- Production D1: kaamsetu-db-prod
+- Staging D1: kaamsetu-db-staging
+
+Apply staging migrations before production:
+
+    npx wrangler d1 migrations apply kaamsetu-db-staging --env staging --remote
+    npx wrangler d1 migrations apply kaamsetu-db-prod --remote
+    npx wrangler deploy --env staging
+    npx wrangler deploy
+
+The real resource IDs are in wrangler.toml; they are identifiers, not secrets. Owner-controlled environment values are documented in OWNER_CHECKLIST.md.
+
+## Provider interface
+
+Payment business logic resolves a provider through src/providers/index.js. A future provider implements name, createOrder(input, env), verify(input, env) and optional handleWebhook(rawBody, headers, env), then registers itself in the provider map. The order, entitlement, audit and reconciliation business logic does not import or branch on a concrete provider.
+
+See docs/PROVIDER_INTERFACE.md.
+
+## Manual operation
+
+See docs/OPERATIONS.md and OWNER_CHECKLIST.md before enabling customer payments.

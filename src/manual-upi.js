@@ -16,7 +16,7 @@ export function buildUpiInstructions({ vpa, payeeName, amountPaise, reference })
   });
   const intent = "upi://pay?" + params.toString();
   return {
-    provider: "manual_upi",
+    provider: "manual-upi",
     payeeVpa: vpa,
     payeeName: payeeName.trim(),
     amountPaise,

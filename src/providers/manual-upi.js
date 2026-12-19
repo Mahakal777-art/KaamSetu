@@ -1,7 +1,7 @@
 import { buildUpiInstructions } from "../manual-upi.js";
 
 export class ManualUpiProvider {
-  name = "manual_upi";
+  name = "manual-upi";
 
   async createOrder(input, env) {
     return {
@@ -16,7 +16,7 @@ export class ManualUpiProvider {
   }
 
   async verify() {
-    // Manual UPI cannot be verified by this app without a bank-side confirmation.
+    // Manual UPI requires bank-side confirmation; an entered UTR is not verification.
     return { status: "PENDING" };
   }
 }

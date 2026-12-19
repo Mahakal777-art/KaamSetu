@@ -5,20 +5,55 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>KaamSetu — Payment Admin</title>
   <link rel="stylesheet" href="/style.css">
+  <script defer src="/vendor/qrcode.js"></script>
   <script defer src="/admin.js"></script>
 </head>
 <body>
-  <header class="site-header"><a class="brand" href="/">KaamSetu</a><span class="secure-label">Admin • Cloudflare Access protected</span></header>
+  <header class="site-header">
+    <a class="brand" href="/">KaamSetu</a>
+    <nav class="header-actions">
+      <a class="button button-secondary" href="/auth/google">Sign in with Google</a>
+      <a class="secure-label" href="/auth/logout">Sign out</a>
+    </nav>
+  </header>
   <main class="shell">
     <section class="hero"><p class="eyebrow">MANUAL BANK VERIFICATION</p><h1>Payment review</h1><p>Verify every credit in the bank/UPI app before approving. A submitted UTR is not proof of payment.</p></section>
-    <div class="notice notice-warning">This admin page must be protected by a Cloudflare Access application and an email allowlist. Never publish it without Access protection.</div>
+    <div class="notice notice-warning">This page is for allowlisted KaamSetu administrators. Only KaamSetu service fees are collected; never collect government application fees here.</div>
+    <section class="panel">
+      <h2>Internal live payment test</h2>
+      <p class="muted small">Hidden from the public catalogue. Creates an exact ₹1.00 KaamSetu order to verify UPI intent, QR, bank credit and manual approval.</p>
+      <div id="admin-products" class="product-grid">Checking admin access…</div>
+      <div id="test-checkout" class="checkout hidden">
+        <div class="checkout-grid">
+          <div class="qr-panel">
+            <div id="test-qrcode" class="qr-code" aria-label="Internal test payment QR"></div>
+            <a id="test-upi-link" class="button button-primary button-link" href="#">Open UPI app</a>
+          </div>
+          <div class="payment-details">
+            <p class="muted small">Pay this exact amount</p>
+            <p id="test-amount" class="amount">₹1.00</p>
+            <dl>
+              <div><dt>Payee</dt><dd id="test-payee">—</dd></div>
+              <div><dt>UPI ID</dt><dd id="test-vpa">—</dd></div>
+              <div><dt>Reference</dt><dd id="test-reference">—</dd></div>
+            </dl>
+          </div>
+        </div>
+        <form id="test-utr-form" class="utr-form">
+          <label for="test-utr">12-digit UTR</label>
+          <input id="test-utr" inputmode="numeric" autocomplete="off" pattern="[0-9]{12}" minlength="12" maxlength="12" required>
+          <button class="button button-primary" type="submit">Submit test UTR</button>
+        </form>
+        <p id="test-message" class="notice hidden" role="status"></p>
+      </div>
+    </section>
     <section class="panel">
       <div class="section-heading"><h2>Orders</h2><select id="status-filter"><option>SUBMITTED</option><option>CREATED</option><option>EXPIRED</option><option>APPROVED</option><option>REJECTED</option><option>REFUNDED</option></select></div>
       <div id="orders" class="table-wrap">Loading…</div>
     </section>
     <section class="panel">
       <h2>Bank statement reconciliation</h2>
-      <p class="muted small">CSV headers required: <code>utr,amount,date</code>. Amount must be in rupees (e.g. 99.37). Results are advisory; matched rows still require manual approval.</p>
+      <p class="muted small">CSV headers required: utr,amount,date. Amount must be in rupees. Results are advisory; matched rows still require manual bank-credit approval.</p>
       <input id="bank-csv" type="file" accept=".csv,text/csv">
       <button id="reconcile" class="button button-secondary" type="button">Check CSV matches</button>
       <pre id="reconcile-output" class="output"></pre>

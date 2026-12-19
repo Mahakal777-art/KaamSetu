@@ -1,11 +1,15 @@
 import { ManualUpiProvider } from "./manual-upi.js";
 import { HttpError } from "../auth.js";
 
-const providers = new Map([["manual_upi", new ManualUpiProvider()]]);
+const manualUpi = new ManualUpiProvider();
+const providers = new Map([
+  ["manual-upi", manualUpi],
+  ["manual_upi", manualUpi]
+]);
 
-export function getPaymentProvider(env) {
-  const name = String(env.PAYMENTS_PROVIDER || "manual_upi").toLowerCase();
+export function getPaymentProvider(env, storedProvider) {
+  const name = String(storedProvider || env.PAYMENTS_PROVIDER || "manual-upi").toLowerCase();
   const provider = providers.get(name);
-  if (!provider) throw new HttpError(503, "Unsupported payments provider. This release supports manual_upi only.");
+  if (!provider) throw new HttpError(503, "Unsupported payments provider: " + name);
   return provider;
 }

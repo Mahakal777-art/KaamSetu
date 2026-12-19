@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS orders (
   product_id TEXT NOT NULL REFERENCES products(id),
   amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
   unique_ref TEXT NOT NULL UNIQUE,
-  provider TEXT NOT NULL CHECK (provider = 'manual_upi'),
+  provider TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('CREATED','SUBMITTED','APPROVED','REJECTED','EXPIRED','REFUNDED')),
   expires_at INTEGER NOT NULL,
   idempotency_key TEXT NOT NULL,
