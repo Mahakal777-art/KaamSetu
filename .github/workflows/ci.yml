@@ -38,11 +38,12 @@ jobs:
           import assert from "node:assert/strict";
 
           const targets = [
-            "https://kaamsetu-staging.patilhemantt.workers.dev/api/health",
-            "https://kaamsetu.patilhemantt.workers.dev/api/health"
+            "https://kaamsetu-staging.patilhemantt.workers.dev",
+            "https://kaamsetu.patilhemantt.workers.dev"
           ];
 
-          for (const url of targets) {
+          for (const base of targets) {
+            const url = base + "/api/health";
             const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
             assert.equal(response.status, 200, url + " must return HTTP 200");
             const health = await response.json();
@@ -51,9 +52,16 @@ jobs:
             assert.ok(Array.isArray(health.missing));
             assert.equal(typeof health.ok, "boolean");
             assert.equal(health.ok, health.missing.length === 0);
+
+            const homeResponse = await fetch(base + "/", { signal: AbortSignal.timeout(20000) });
+            assert.equal(homeResponse.status, 200, base + "/ must serve the static app");
+            const homeHtml = await homeResponse.text();
+            assert.ok(homeHtml.includes("KaamSetu"), base + "/ must serve KaamSetu HTML");
+
             console.log(JSON.stringify({
-              url,
-              status: response.status,
+              base,
+              health_status: response.status,
+              home_status: homeResponse.status,
               ok: health.ok,
               missing: health.missing,
               migrations_applied: health.migrations_applied,
