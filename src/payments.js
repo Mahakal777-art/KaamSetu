@@ -85,17 +85,23 @@ export async function submitUtr(env, request, userId, orderId, utr) {
     throw new HttpError(409, "A UTR has already been submitted for this order");
   }
   if (order.status !== "CREATED") throw new HttpError(409, "This order is not open for UTR submission");
-  const insert = await db.prepare(
-    "INSERT OR IGNORE INTO payments(id,order_id,utr) SELECT ?,id,? FROM orders WHERE id=? AND user_id=? AND status='CREATED' AND expires_at>?"
-  ).bind(uid(), utr, orderId, userId, now).run();
-  if ((insert.meta?.changes ?? 0) !== 1) {
+  try {
+    const insert = await db.prepare(
+      "INSERT OR IGNORE INTO payments(id,order_id,utr) SELECT ?,id,? FROM orders WHERE id=? AND user_id=? AND status='CREATED' AND expires_at>?"
+    ).bind(uid(), utr, orderId, userId, now).run();
+    if ((insert.meta?.changes ?? 0) !== 1) {
+      const duplicate = await db.prepare("SELECT order_id FROM payments WHERE utr=?").bind(utr).first();
+      if (duplicate) throw new HttpError(409, "This UTR has already been submitted");
+      throw new HttpError(409, "Order expired or already changed; refresh the order");
+    }
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
     const duplicate = await db.prepare("SELECT order_id FROM payments WHERE utr=?").bind(utr).first();
     if (duplicate) throw new HttpError(409, "This UTR has already been submitted");
-    throw new HttpError(409, "Order expired or already changed; refresh the order");
+    throw new HttpError(409, "Order expired or changed while submitting UTR");
   }
-  await db.prepare("UPDATE orders SET status='SUBMITTED', updated_at=? WHERE id=? AND user_id=? AND status='CREATED'")
-    .bind(now, orderId, userId).run();
   const submitted = await db.prepare("SELECT * FROM orders WHERE id=?").bind(orderId).first();
+  if (submitted?.status !== "SUBMITTED") throw new HttpError(409, "UTR could not be attached to an open order");
   await notifyAdmin(env, [
     "KaamSetu UPI payment submitted", "Order: " + submitted.id,
     "User: " + submitted.user_id, "Amount: ₹" + formatPaise(submitted.amount_paise),

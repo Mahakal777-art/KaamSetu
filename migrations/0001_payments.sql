@@ -25,7 +25,6 @@ CREATE TABLE IF NOT EXISTS orders (
   UNIQUE(user_id, idempotency_key)
 );
 
--- The 01..99 suffix is unique per whole-rupee base amount while an order is pending.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_live_amount
   ON orders(amount_paise)
   WHERE status IN ('CREATED','SUBMITTED');
@@ -42,6 +41,23 @@ CREATE TABLE IF NOT EXISTS payments (
   raw_json TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_payments_utr ON payments(utr);
+
+-- Keep UTR submission and CREATED -> SUBMITTED transition atomic in SQLite/D1.
+CREATE TRIGGER IF NOT EXISTS payments_before_insert_validate
+BEFORE INSERT ON payments
+BEGIN
+  SELECT CASE WHEN NOT EXISTS (
+    SELECT 1 FROM orders
+    WHERE id=NEW.order_id AND status='CREATED' AND expires_at>unixepoch()
+  ) THEN RAISE(ABORT, 'order is not open for payment submission') END;
+END;
+
+CREATE TRIGGER IF NOT EXISTS payments_after_insert_submit_order
+AFTER INSERT ON payments
+BEGIN
+  UPDATE orders SET status='SUBMITTED', updated_at=unixepoch()
+  WHERE id=NEW.order_id AND status='CREATED';
+END;
 
 CREATE TABLE IF NOT EXISTS entitlements (
   id TEXT PRIMARY KEY,
